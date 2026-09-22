@@ -1,7 +1,7 @@
 import { EPayProvider, Payshift, CurrencyCode } from "../index"
 import { pid, key, endpoint } from "../../certs/epay/secret"
 import { EPayClusterProvider } from "./epay-cluster"
-import { expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 const subProvider = new EPayProvider(endpoint, pid, key, 'http://taobao.com')
 const providers = [subProvider, subProvider, subProvider]

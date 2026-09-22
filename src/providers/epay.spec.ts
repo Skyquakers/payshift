@@ -1,4 +1,4 @@
-import { expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { endpoint, key, pid } from '../../certs/epay/secret'
 import { CurrencyCode, EPayProvider, Payshift } from '../index'
 

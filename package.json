@@ -1,6 +1,6 @@
 {
   "name": "payshift",
-  "version": "1.7.14",
+  "version": "1.7.15",
   "description": "unified payment api for multiple payment processors",
   "main": "dist/src/index.js",
   "typings": "dist/src/index.d.ts",
@@ -15,10 +15,10 @@
   "license": "ISC",
   "dependencies": {
     "alipay-sdk": "^4.14.0",
-    "axios": "^1.6.0",
-    "body-parser": "^1.20.3",
-    "express": "^4.19.2",
-    "mongoose": "^7.8.3",
+    "axios": "^1.20.0",
+    "body-parser": "^1.20.8",
+    "express": "^4.22.3",
+    "mongoose": "^7.8.12",
     "stripe": "^18.3.0",
     "wechatpay-node-v3": "^2.2.1"
   },
@@ -38,14 +38,21 @@
     "ts-node": "^10.9.1",
     "typescript": "^4.9.5",
     "vite": "6.4.3",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.11"
   },
   "overrides": {
+    "brace-expansion": "^1.1.21",
     "braces": "^3.0.3",
     "cross-spawn": "^7.0.5",
     "form-data": "^4.0.6",
+    "ip-address": "^10.3.1",
+    "js-yaml": "^4.3.2",
     "micromatch": "^4.0.8",
-    "undici": "^7.28.0",
+    "nanoid": "^3.3.19",
+    "postcss": "^8.5.28",
+    "qs": "^6.16.0",
+    "undici": "^7.29.1",
+    "urllib": "^4.9.1",
     "vite": "6.4.3"
   }
 }
