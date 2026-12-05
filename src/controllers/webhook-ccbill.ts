@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express'
 import { CurrencyCode } from '../currency'
 import { trigger } from '../event-handler'
-import { converNumberToCurrencyCode } from '../utils'
+import { converNumberToCurrencyCode, secretsEqual } from '../utils'
 
 enum CCBillEventType {
   NewSaleSuccess = 'NewSaleSuccess',
@@ -15,15 +15,27 @@ export const onCCBillEvent = async function (
 ) {
   console.log('[payshift]: onCCBillEvent')
   try {
+    const ccbill = res.locals.ccbill
+    if (!ccbill) {
+      throw new Error('ccbill provider not configured')
+    }
+    // Without a secret the caller cannot be checked: reject every event.
+    if (!ccbill.webhookSecret) {
+      throw new Error('ccbill webhookSecret not configured')
+    }
+    const token = req.query.token
+    if (
+      typeof token !== 'string' ||
+      !secretsEqual(token, ccbill.webhookSecret)
+    ) {
+      return res.status(401).send('Unauthorized')
+    }
+
     if (!req.query.eventType) {
       throw new Error('eventType is required')
     }
     if (Buffer.isBuffer(req.body)) {
       req.body = JSON.parse(req.body.toString())
-    }
-    const ccbill = res.locals.ccbill
-    if (!ccbill) {
-      throw new Error('ccbill provider not configured')
     }
 
     console.log(req.body)

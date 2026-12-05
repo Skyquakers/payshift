@@ -8,14 +8,15 @@ import {
 } from '../../certs/ccbill/secret'
 import { CCBillProvider, Payshift } from '../index'
 
-const ccbill = new CCBillProvider(subAccountId, salt, flexId)
+const webhookSecret = 'ccbill-webhook-secret'
+const ccbill = new CCBillProvider(subAccountId, salt, flexId, webhookSecret)
 const payshift = new Payshift([ccbill])
 payshift.startWebServer('http://localhost:3000', 3000)
 
 describe('CCBill Webhooks', async function () {
   test('NewSaleSuccess should return OK', async function () {
     const res = await fetch(
-      'http://localhost:3000/webhooks/ccbill?eventType=NewSaleSuccess',
+      `http://localhost:3000/webhooks/ccbill?eventType=NewSaleSuccess&token=${webhookSecret}`,
       {
         method: 'POST',
         headers: {
@@ -31,7 +32,7 @@ describe('CCBill Webhooks', async function () {
 
   test('RenewalSuccess should return OK', async function () {
     const res = await fetch(
-      'http://localhost:3000/webhooks/ccbill?eventType=RenewalSuccess',
+      `http://localhost:3000/webhooks/ccbill?eventType=RenewalSuccess&token=${webhookSecret}`,
       {
         method: 'POST',
         headers: {

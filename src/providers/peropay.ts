@@ -52,7 +52,7 @@ export class PeropayProvider implements IPaymentProvidable {
   }
 
   async getOrder(id: string) {
-    const url = new URL(`/orders/${id}`, this.endpoint)
+    const url = new URL(`/orders/${encodeURIComponent(id)}`, this.endpoint)
     const res = await fetch(url)
     if (!res.ok) {
       throw new Error('Failed to get order')

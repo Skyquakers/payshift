@@ -1,4 +1,5 @@
 import express, { Express } from 'express'
+import type { Server } from 'http'
 import mongoose from 'mongoose'
 import {
   ChargeCreateParams,
@@ -22,7 +23,7 @@ import {
 } from './index'
 import { ChargeModel } from './models/charge'
 import { EPayClusterProvider } from './providers/epay-cluster'
-import { router as webhookRouter } from './routes/webhook'
+import { createWebhookRouter } from './routes/webhook'
 import { setDebugMode } from './utils'
 
 export class Payshift {
@@ -98,7 +99,11 @@ export class Payshift {
     })
   }
 
-  public async startWebServer(hostname: string, localPort: number) {
+  // Mounts the webhook routes of the providers configured at this call only.
+  public async startWebServer(
+    hostname: string,
+    localPort: number
+  ): Promise<Server> {
     this.hostname = hostname
     for (const provider of this.providers.values()) {
       this.webserver.use((req, res, next) => {
@@ -124,14 +129,19 @@ export class Payshift {
           res.locals.paypal = provider
         } else if (provider.name === 'ccbill') {
           res.locals.ccbill = provider
+        } else if (provider.name === 'peropay') {
+          res.locals.peropay = provider
         }
 
         next()
       })
     }
 
-    this.webserver.use('/webhooks', webhookRouter)
-    this.webserver.listen(localPort)
+    this.webserver.use(
+      '/webhooks',
+      createWebhookRouter(this.providers.map((provider) => provider.name))
+    )
+    const server = this.webserver.listen(localPort)
     console.log(
       `[payshift]: Payshift web server start listening on ${localPort}`
     )
@@ -142,6 +152,7 @@ export class Payshift {
     })
 
     this.webServerStarted = true
+    return server
   }
 
   public on(

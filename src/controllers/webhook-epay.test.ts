@@ -1,119 +1,223 @@
-import type { Server } from 'node:http'
-import express from 'express'
-import { describe, expect, test } from 'vitest'
-import type { PayshiftEvent } from '../event-handler'
-import { register, unregister } from '../event-handler'
-import { router } from '../routes/webhook'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { EPayClusterProvider } from '../providers/epay-cluster'
+import { EPayProvider, signNotify } from '../providers/epay'
+import {
+  captureEvents,
+  startPayshift,
+  type TestWebhookServer,
+} from '../testing/webhook-server'
 
-const startWebhookServer = async () => {
-  const app = express()
-  app.use('/webhooks', router)
+const pid = 102830944611328
+const key = 'test-merchant-key'
+const otherPid = 2001
+const otherKey = 'other-merchant-key'
 
-  return await new Promise<Server>((resolve) => {
-    const server = app.listen(0, () => {
-      resolve(server)
-    })
-  })
-}
+const notification = (overrides: Record<string, string> = {}) => ({
+  pid: String(pid),
+  trade_no: 'X2069733050232999936',
+  out_trade_no: '6a3bb4baa8cbbf227b1730af',
+  type: 'wxpay',
+  name: 'giftcard o 6a3bb4baa8cbbf227b1730af',
+  money: '20.48',
+  trade_status: 'TRADE_SUCCESS',
+  ...overrides,
+})
 
-const closeServer = async (server: Server) => {
-  await new Promise<void>((resolve, reject) => {
-    server.close((err) => {
-      if (err) {
-        reject(err)
-        return
-      }
-
-      resolve()
-    })
-  })
-}
-
-const getServerBaseUrl = (server: Server) => {
-  const address = server.address()
-  if (!address || typeof address === 'string') {
-    throw new Error('test server did not bind to a TCP port')
-  }
-
-  return `http://127.0.0.1:${address.port}`
-}
-
-const registerCapture = (
-  name: PayshiftEvent['name'],
-  events: PayshiftEvent[]
-) => {
-  const onEvent = async (event: PayshiftEvent) => {
-    events.push(event)
-  }
-
-  register(name, onEvent)
-
-  return () => {
-    unregister(name, onEvent)
-  }
-}
+const signed = (params: Record<string, string>, signKey = key) => ({
+  ...params,
+  sign: signNotify(params, signKey),
+  sign_type: 'MD5',
+})
 
 describe('EPay Webhooks', function () {
-  test('accepts documented GET callback without param', async function () {
-    const events: PayshiftEvent[] = []
-    const cleanup = registerCapture('charge.succeeded', events)
-    const server = await startWebhookServer()
+  let server: TestWebhookServer
 
+  beforeAll(async function () {
+    server = await startPayshift([
+      new EPayClusterProvider([
+        new EPayProvider('https://epay.example', pid, key),
+        new EPayProvider('https://other-epay.example', otherPid, otherKey),
+      ]),
+    ])
+  })
+
+  afterAll(async function () {
+    await server.close()
+  })
+
+  const notify = async (params: Record<string, string>) => {
+    const url = new URL('/webhooks/epay', server.baseUrl)
+    for (const [name, value] of Object.entries(params)) {
+      url.searchParams.set(name, value)
+    }
+
+    return await fetch(url)
+  }
+
+  const expectRejected = async (
+    params: Record<string, string>,
+    status = 401
+  ) => {
+    const capture = captureEvents('charge.succeeded', 'charge.failed')
     try {
-      const url = new URL('/webhooks/epay', getServerBaseUrl(server))
-      url.searchParams.set('pid', '102830944611328')
-      url.searchParams.set('trade_no', 'X2069733050232999936')
-      url.searchParams.set('out_trade_no', '6a3bb4baa8cbbf227b1730af')
-      url.searchParams.set('type', 'wxpay')
-      url.searchParams.set('name', 'giftcard o 6a3bb4baa8cbbf227b1730af')
-      url.searchParams.set('money', '20.48')
-      url.searchParams.set('trade_status', 'TRADE_SUCCESS')
-      url.searchParams.set('sign', 'd5b8e12f9e391a1cd48257ac117b873a')
-      url.searchParams.set('sign_type', 'MD5')
+      const response = await notify(params)
+      expect(response.status).toBe(status)
+      expect(capture.events).toHaveLength(0)
+    } finally {
+      capture.stop()
+    }
+  }
 
-      const response = await fetch(url)
+  test('accepts a signed callback without param', async function () {
+    const capture = captureEvents('charge.succeeded')
+    try {
+      const response = await notify(signed(notification()))
 
       expect(response.status).toBe(200)
       expect(await response.text()).toBe('success')
-      expect(events).toHaveLength(1)
-      expect(events[0]?.outTradeNo).toBe('6a3bb4baa8cbbf227b1730af')
-      expect(events[0]?.amount).toBe(2048)
-      expect(events[0]?.tradeNo).toBe('X2069733050232999936')
+      expect(capture.events).toHaveLength(1)
+      expect(capture.events[0]?.provider).toBe('epay')
+      expect(capture.events[0]?.outTradeNo).toBe('6a3bb4baa8cbbf227b1730af')
+      expect(capture.events[0]?.amount).toBe(2048)
+      expect(capture.events[0]?.tradeNo).toBe('X2069733050232999936')
     } finally {
-      cleanup()
-      await closeServer(server)
+      capture.stop()
     }
   })
 
-  test('emits failed charge event for unsuccessful callback without param', async function () {
-    const events: PayshiftEvent[] = []
-    const cleanup = registerCapture('charge.failed', events)
-    const server = await startWebhookServer()
+  test('accepts a signed callback with param and an upper-case sign', async function () {
+    const capture = captureEvents('charge.succeeded')
+    try {
+      const params = signed(
+        notification({
+          param: JSON.stringify({ notify_url: 'https://shop.example/n' }),
+          money: '0.29',
+        })
+      )
+      const response = await notify({
+        ...params,
+        sign: params.sign.toUpperCase(),
+      })
+
+      expect(response.status).toBe(200)
+      expect(capture.events).toHaveLength(1)
+      expect(capture.events[0]?.amount).toBe(29)
+    } finally {
+      capture.stop()
+    }
+  })
+
+  test('verifies with the key of the matching cluster instance', async function () {
+    const capture = captureEvents('charge.succeeded')
+    try {
+      const response = await notify(
+        signed(notification({ pid: String(otherPid) }), otherKey)
+      )
+
+      expect(response.status).toBe(200)
+      expect(capture.events).toHaveLength(1)
+    } finally {
+      capture.stop()
+    }
+  })
+
+  test('emits charge.failed for a signed unsuccessful callback', async function () {
+    const capture = captureEvents('charge.succeeded', 'charge.failed')
+    try {
+      const response = await notify(
+        signed(notification({ trade_status: 'TRADE_CLOSED' }))
+      )
+
+      expect(response.status).toBe(200)
+      expect(capture.events).toHaveLength(1)
+      expect(capture.events[0]?.name).toBe('charge.failed')
+    } finally {
+      capture.stop()
+    }
+  })
+
+  test('rejects an unsigned callback', async function () {
+    await expectRejected(notification())
+  })
+
+  test('rejects a callback with a forged sign', async function () {
+    await expectRejected({
+      ...notification(),
+      sign: 'd5b8e12f9e391a1cd48257ac117b873a',
+      sign_type: 'MD5',
+    })
+  })
+
+  test('rejects a callback signed with another key', async function () {
+    await expectRejected(signed(notification(), 'attacker-key'))
+  })
+
+  test('rejects a callback whose signed pid is not configured', async function () {
+    await expectRejected(signed(notification({ pid: '3003' })))
+  })
+
+  test('rejects a callback signed by another configured instance', async function () {
+    await expectRejected(signed(notification(), otherKey))
+  })
+
+  test('rejects a changed amount after signing', async function () {
+    await expectRejected({
+      ...signed(notification()),
+      money: '1001.00',
+    })
+  })
+
+  test('rejects an unsupported sign type', async function () {
+    await expectRejected({
+      ...signed(notification()),
+      sign_type: 'RSA',
+    })
+  })
+
+  test('rejects a repeated query parameter', async function () {
+    const params = signed(notification())
+    const url = new URL('/webhooks/epay', server.baseUrl)
+    for (const [name, value] of Object.entries(params)) {
+      url.searchParams.set(name, value)
+    }
+    url.searchParams.append('money', '1001.00')
+
+    const capture = captureEvents('charge.succeeded', 'charge.failed')
+    try {
+      const response = await fetch(url)
+      expect(response.status).toBe(400)
+      expect(capture.events).toHaveLength(0)
+    } finally {
+      capture.stop()
+    }
+  })
+
+  test('rejects a signed callback with a negative amount', async function () {
+    await expectRejected(signed(notification({ money: '-1412.00' })), 400)
+  })
+})
+
+describe('EPay Webhooks without a usable key', function () {
+  test('rejects every callback when the key is empty', async function () {
+    const server = await startPayshift([
+      new EPayProvider('https://epay.example', pid, ''),
+    ])
+    const capture = captureEvents('charge.succeeded', 'charge.failed')
 
     try {
-      const url = new URL('/webhooks/epay', getServerBaseUrl(server))
-      url.searchParams.set('pid', '102830944611328')
-      url.searchParams.set('trade_no', 'X2069733050232999936')
-      url.searchParams.set('out_trade_no', '6a3bb4baa8cbbf227b1730af')
-      url.searchParams.set('type', 'wxpay')
-      url.searchParams.set('name', 'giftcard o 6a3bb4baa8cbbf227b1730af')
-      url.searchParams.set('money', '20.48')
-      url.searchParams.set('trade_status', 'TRADE_CLOSED')
-      url.searchParams.set('sign', 'd5b8e12f9e391a1cd48257ac117b873a')
-      url.searchParams.set('sign_type', 'MD5')
+      const params = signed(notification(), '')
+      const url = new URL('/webhooks/epay', server.baseUrl)
+      for (const [name, value] of Object.entries(params)) {
+        url.searchParams.set(name, value)
+      }
 
       const response = await fetch(url)
 
-      expect(response.status).toBe(200)
-      expect(await response.text()).toBe('success')
-      expect(events).toHaveLength(1)
-      expect(events[0]?.name).toBe('charge.failed')
-      expect(events[0]?.outTradeNo).toBe('6a3bb4baa8cbbf227b1730af')
-      expect(events[0]?.amount).toBe(2048)
-      expect(events[0]?.tradeNo).toBe('X2069733050232999936')
+      expect(response.status).toBe(401)
+      expect(capture.events).toHaveLength(0)
     } finally {
-      cleanup()
-      await closeServer(server)
+      capture.stop()
+      await server.close()
     }
   })
 })

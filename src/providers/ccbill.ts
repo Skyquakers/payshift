@@ -12,11 +12,20 @@ export class CCBillProvider implements IPaymentProvidable {
   private subAccountId: string
   public salt: string
   private flexId: string
+  // CCBill does not sign webhooks. Put this secret in the webhook URL that you
+  // set in CCBill Admin: <hostname>/webhooks/ccbill?token=<webhookSecret>.
+  public webhookSecret?: string
 
-  constructor(subAccountId: string, salt: string, flexId: string) {
+  constructor(
+    subAccountId: string,
+    salt: string,
+    flexId: string,
+    webhookSecret?: string
+  ) {
     this.subAccountId = subAccountId
     this.salt = salt
     this.flexId = flexId
+    this.webhookSecret = webhookSecret
   }
 
   private getAPIHost(): string {

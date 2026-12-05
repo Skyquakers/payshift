@@ -96,6 +96,28 @@ const res = await payshift.createCharge({
 return res.data
 ```
 
+## Webhooks
+
+`startWebServer` mounts a webhook route only for a provider that you pass to
+the `Payshift` constructor. A request to the route of another provider gets
+`404`.
+
+| Provider | Route | Verification |
+| --- | --- | --- |
+| `AlipayProvider` | `POST /webhooks/alipay` | Alipay RSA2 notify signature |
+| `WechatPayProvider` | `POST /webhooks/wechat_pay` | AES-GCM decryption with the APIv3 key |
+| `StripeProvider` | `POST /webhooks/stripe` | `Stripe-Signature` with `stripeEndpointSecret` |
+| `EPayProvider`, `EPayClusterProvider` | `GET /webhooks/epay` | MD5 notify signature with the key of the instance whose `pid` matches |
+| `FakaProvider` | `POST /webhooks/faka` | `merchantKeyHash` |
+| `CCBillProvider` | `POST /webhooks/ccbill` | `token` query parameter equal to `webhookSecret` |
+| `PeropayProvider` | `POST /webhooks/peropay` | Order status and amount read again from the Peropay API |
+
+A handler rejects the event when it cannot do its check, for example when the
+key or the secret is empty. CCBill does not sign webhooks: give
+`new CCBillProvider(subAccountId, salt, flexId, webhookSecret)` a random secret
+and set the webhook URL in CCBill Admin to
+`<hostname>/webhooks/ccbill?token=<webhookSecret>`.
+
 ## Supported Payment Channels
 
 ```typescript

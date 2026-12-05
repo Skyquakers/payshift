@@ -1,5 +1,5 @@
 import axios, { AxiosResponse } from 'axios'
-import { createHash } from 'crypto'
+import { createHash, timingSafeEqual } from 'crypto'
 import type {
   ChargeCreateParams,
   IPaymentProvidable,
@@ -118,6 +118,41 @@ export const sign = function (
   phrase += epayKey
 
   return createHash('md5').update(phrase).digest('hex')
+}
+
+const EPAY_SIGN_PATTERN = /^[a-f0-9]{32}$/i
+
+// EPay signs a notification with MD5 over every non-empty parameter except
+// sign and sign_type, sorted by name and joined as k=v&k=v, followed by the
+// merchant key.
+export const signNotify = function (
+  params: Record<string, string>,
+  epayKey: string
+): string {
+  const phrase = Object.keys(params)
+    .filter(
+      (key) => key !== 'sign' && key !== 'sign_type' && params[key] !== ''
+    )
+    .sort()
+    .map((key) => `${key}=${params[key]}`)
+    .join('&')
+
+  return createHash('md5').update(`${phrase}${epayKey}`).digest('hex')
+}
+
+// Returns false when the check cannot run: a missing key would make the
+// signature computable by anyone.
+export const verifyNotifySign = function (
+  params: Record<string, string>,
+  epayKey: string
+): boolean {
+  const received = params.sign
+  if (!epayKey || !received || !EPAY_SIGN_PATTERN.test(received)) {
+    return false
+  }
+
+  const expected = Buffer.from(signNotify(params, epayKey), 'hex')
+  return timingSafeEqual(expected, Buffer.from(received.toLowerCase(), 'hex'))
 }
 
 export class EPayProvider implements IPaymentProvidable {

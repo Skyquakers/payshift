@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'crypto'
 import { CurrencyCode } from './currency'
 
 let debugMode = false
@@ -47,4 +48,12 @@ export const setDebugMode = (mode: boolean): void => {
 
 export const isDebugMode = (): boolean => {
   return debugMode
+}
+
+// Compares two secrets without leaking their length or common prefix through
+// timing. Hashing first gives timingSafeEqual inputs of equal length.
+export const secretsEqual = (received: string, expected: string): boolean => {
+  const receivedDigest = createHash('sha256').update(received).digest()
+  const expectedDigest = createHash('sha256').update(expected).digest()
+  return timingSafeEqual(receivedDigest, expectedDigest)
 }
