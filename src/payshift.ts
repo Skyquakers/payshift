@@ -105,8 +105,8 @@ export class Payshift {
     localPort: number
   ): Promise<Server> {
     this.hostname = hostname
-    for (const provider of this.providers.values()) {
-      this.webserver.use((req, res, next) => {
+    this.webserver.use((req, res, next) => {
+      for (const provider of this.providers.values()) {
         if (provider.name === 'alipay') {
           res.locals.alipay = provider
         } else if (provider.name === 'stripe') {
@@ -132,10 +132,10 @@ export class Payshift {
         } else if (provider.name === 'peropay') {
           res.locals.peropay = provider
         }
+      }
 
-        next()
-      })
-    }
+      next()
+    })
 
     this.webserver.use(
       '/webhooks',

@@ -5,7 +5,8 @@ import { trigger } from '../event-handler'
 import { EventModel } from '../models/event'
 import { verifyNotifySign } from '../providers/epay'
 
-const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/
+// Some EPay gateways serialize exact cent amounts with trailing zeros (e.g. 10.0000).
+const MONEY_PATTERN = /^\d+(\.\d{1,2}0*)?$/
 
 // EPay sends the notification as a GET request with signed query parameters.
 export const onEPayEvent = async function (

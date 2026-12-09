@@ -192,6 +192,26 @@ describe('EPay Webhooks', function () {
     }
   })
 
+  test('accepts a signed callback with trailing zeros in money', async function () {
+    const capture = captureEvents('charge.succeeded')
+    try {
+      const response = await notify(
+        signed(notification({ money: '10.0000' }))
+      )
+
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe('success')
+      expect(capture.events).toHaveLength(1)
+      expect(capture.events[0]?.amount).toBe(1000)
+    } finally {
+      capture.stop()
+    }
+  })
+
+  test('rejects a signed callback with non-zero sub-cent digits', async function () {
+    await expectRejected(signed(notification({ money: '10.005' })), 400)
+  })
+
   test('rejects a signed callback with a negative amount', async function () {
     await expectRejected(signed(notification({ money: '-1412.00' })), 400)
   })
