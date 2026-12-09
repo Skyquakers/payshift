@@ -1,6 +1,6 @@
 {
   "name": "payshift",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "unified payment api for multiple payment processors",
   "main": "dist/src/index.js",
   "typings": "dist/src/index.d.ts",
