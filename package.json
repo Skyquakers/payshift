@@ -2,6 +2,10 @@
   "name": "payshift",
   "version": "2.0.1",
   "description": "unified payment api for multiple payment processors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Skyquakers/payshift.git"
+  },
   "main": "dist/src/index.js",
   "typings": "dist/src/index.d.ts",
   "scripts": {
