@@ -29,7 +29,7 @@ jobs:
         run: npm ci
 
       - name: Run unit tests
-        run: npx vitest run src/providers/epay-url.test.ts src/controllers/webhook-epay.test.ts src/controllers/webhook-auth.test.ts src/routes/webhook.test.ts
+        run: npx vitest run src/providers/epay-url.test.ts src/providers/epay-create.test.ts src/controllers/webhook-epay.test.ts src/controllers/webhook-auth.test.ts src/routes/webhook.test.ts
 
       - name: Build
         run: npm run build

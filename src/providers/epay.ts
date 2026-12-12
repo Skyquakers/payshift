@@ -155,6 +155,50 @@ export const verifyNotifySign = function (
   return timingSafeEqual(expected, Buffer.from(received.toLowerCase(), 'hex'))
 }
 
+const isRedirectStatus = function (status: number): boolean {
+  return (
+    status === 301 ||
+    status === 302 ||
+    status === 303 ||
+    status === 307 ||
+    status === 308
+  )
+}
+
+const extractRedirectPayUrl = function (
+  res: AxiosResponse<unknown>,
+  requestUrl: URL
+): string | null {
+  if (!isRedirectStatus(res.status)) {
+    return null
+  }
+
+  const location = res.headers?.location
+  if (typeof location !== 'string' || !location.trim()) {
+    return null
+  }
+
+  return new URL(location.trim(), requestUrl).toString()
+}
+
+const isMissingMapiEndpoint = function (res: AxiosResponse<unknown>): boolean {
+  if (res.status === 404 || res.status === 405) {
+    return true
+  }
+
+  if (res.data && typeof res.data === 'object') {
+    const msg = (res.data as { msg?: unknown }).msg
+    if (
+      typeof msg === 'string' &&
+      /no static resource|not found|404/i.test(msg)
+    ) {
+      return true
+    }
+  }
+
+  return false
+}
+
 export class EPayProvider implements IPaymentProvidable {
   public name: PayshiftProviderName = 'epay'
   public pid: number
@@ -226,13 +270,50 @@ export class EPayProvider implements IPaymentProvidable {
 
     const formString = new URLSearchParams(unullableData).toString()
 
-    const res = await axios.post<
-      EPayPaymentParams,
-      AxiosResponse<EPayPaymentResult>
-    >(url.toString(), formString)
+    const postPayment = async (targetUrl: URL) =>
+      await axios.post<string, AxiosResponse<EPayPaymentResult>>(
+        targetUrl.toString(),
+        formString,
+        {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          maxRedirects: 0,
+          validateStatus: (status) =>
+            (status >= 200 && status < 400) || status === 404 || status === 405,
+        }
+      )
 
-    if (res.data.code !== 1) {
-      if (res.data.msg) {
+    let requestUrl = url
+    let res = await postPayment(requestUrl)
+
+    const initialRedirect = extractRedirectPayUrl(res, requestUrl)
+    if (initialRedirect) {
+      return { payurl: initialRedirect }
+    }
+
+    if (isMissingMapiEndpoint(res)) {
+      const submitUrl = resolveEPaySubmitUrl(this.endpoint)
+      if (submitUrl.toString() !== requestUrl.toString()) {
+        requestUrl = submitUrl
+        res = await postPayment(requestUrl)
+
+        const fallbackRedirect = extractRedirectPayUrl(res, requestUrl)
+        if (fallbackRedirect) {
+          return { payurl: fallbackRedirect }
+        }
+      }
+    }
+
+    if (res.status >= 400) {
+      if (res.data && typeof res.data === 'object' && res.data.msg) {
+        throw new Error(res.data.msg)
+      }
+      throw new Error(`EPay request failed with status ${res.status}`)
+    }
+
+    if (!res.data || typeof res.data !== 'object' || res.data.code !== 1) {
+      if (res.data && typeof res.data === 'object' && res.data.msg) {
         throw new Error(res.data.msg)
       }
       throw new Error(JSON.stringify(res.data))
