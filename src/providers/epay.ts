@@ -5,6 +5,29 @@ import type {
   IPaymentProvidable,
   PayshiftProviderName,
 } from '../common'
+import {
+  parseEPayMoneyCents,
+  queryEPayOrder,
+  resolveEPayOrderQueryUrl,
+  resolveEPayRootQueryUrl,
+  type EPayOrderQueryOptions,
+  type EPayOrderQueryPaymentType,
+  type EPayOrderQueryResult,
+  type EPayOrderQueryTarget,
+} from './epay-order-query'
+
+export {
+  parseEPayMoneyCents,
+  queryEPayOrder,
+  resolveEPayOrderQueryUrl,
+  resolveEPayRootQueryUrl,
+}
+export type {
+  EPayOrderQueryOptions,
+  EPayOrderQueryPaymentType,
+  EPayOrderQueryResult,
+  EPayOrderQueryTarget,
+}
 
 export interface EPayPaymentResult {
   code: number
@@ -376,5 +399,20 @@ export class EPayProvider implements IPaymentProvidable {
     }
 
     return url.toString()
+  }
+
+  public async queryOrder(
+    outTradeNo: string,
+    options?: EPayOrderQueryOptions
+  ): Promise<EPayOrderQueryResult> {
+    return await queryEPayOrder(
+      {
+        endpoint: this.endpoint,
+        pid: this.pid,
+        key: this.key,
+      },
+      outTradeNo,
+      options
+    )
   }
 }

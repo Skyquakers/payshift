@@ -3,7 +3,13 @@ export { register, trigger, unregister } from './event-handler'
 export { Payshift } from './payshift'
 export { AlipayProvider } from './providers/alipay'
 export { CCBillProvider } from './providers/ccbill'
-export { EPayProvider } from './providers/epay'
+export {
+  EPayProvider,
+  parseEPayMoneyCents,
+  queryEPayOrder,
+  resolveEPayOrderQueryUrl,
+  resolveEPayRootQueryUrl,
+} from './providers/epay'
 export { EPayClusterProvider } from './providers/epay-cluster'
 export { FakaProvider } from './providers/faka'
 export { NgeniusProvider } from './providers/ngenius'
@@ -22,6 +28,10 @@ export type {
 } from './common'
 export type { PayshiftEvent } from './event-handler'
 export type {
+  EPayOrderQueryOptions,
+  EPayOrderQueryPaymentType,
+  EPayOrderQueryResult,
+  EPayOrderQueryTarget,
   EPayPaymentParams,
   PresignedEPayPaymentParams,
 } from './providers/epay'
